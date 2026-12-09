@@ -123,11 +123,16 @@ if torch._C._has_mkldnn:
             # it will be in a different address which doesn't work.
             # Disable MKL prepack linear in AOT mode.
             # Disable MKL prepack linear when batch_size has free symbols.
+            is_ppc64 = (
+                hasattr(mkldnn, "_is_mkldnn_ppc64_supported")
+                and mkldnn._is_mkldnn_ppc64_supported()
+            )
             packed_weight_op = (
                 mkldnn._reorder_linear_weight
                 if (
                     is_lp_weight
                     or mkldnn._is_mkldnn_acl_supported()
+                    or is_ppc64
                     or V.aot_compilation
                     or has_free_symbols(batch_size)
                 )
@@ -142,9 +147,14 @@ if torch._C._has_mkldnn:
         ):
             packed_linear_inputs: tuple[Any, ...] = (input, packed_weight_node)
             transpose_weight_node = packed_weight_node.args[0]
+            is_ppc64 = (
+                hasattr(mkldnn, "_is_mkldnn_ppc64_supported")
+                and mkldnn._is_mkldnn_ppc64_supported()
+            )
             if (
                 is_lp_weight
                 or mkldnn._is_mkldnn_acl_supported()
+                or is_ppc64
                 or V.aot_compilation
                 or has_free_symbols(batch_size)
             ):
@@ -1330,10 +1340,15 @@ if torch._C._has_mkldnn:
         )
         compute_with_lp = is_lp_weight or use_reduced_f32_for_fp32_weight
         # on x86, for fp32, mkl should be enabled.
-        # on aarch64, use mkldnn op for fp32 as well if acl is enabled
+        # on aarch64/ppc64, use mkldnn op for fp32 as well
+        is_ppc64 = (
+            hasattr(mkldnn, "_is_mkldnn_ppc64_supported")
+            and mkldnn._is_mkldnn_ppc64_supported()
+        )
         if (
             not compute_with_lp
             and not mkldnn._is_mkldnn_acl_supported()
+            and not is_ppc64
             and not torch._C.has_mkl
         ):
             return False
@@ -1620,7 +1635,11 @@ if torch._C._has_mkldnn:
         ):
             return
 
-        if not torch.ops.mkldnn._is_mkldnn_acl_supported():
+        is_ppc64 = (
+            hasattr(torch.ops.mkldnn, "_is_mkldnn_ppc64_supported")
+            and torch.ops.mkldnn._is_mkldnn_ppc64_supported()
+        )
+        if not torch.ops.mkldnn._is_mkldnn_acl_supported() and not is_ppc64:
             _register_unary_fusion()
             _register_inplace_fusion()
             _register_binary_unary_fusion()

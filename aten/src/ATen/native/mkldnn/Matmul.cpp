@@ -274,7 +274,8 @@ mkldnn_gemm(
     // ideep will query onednn expect format of output
     // if given output format is not expected, ideep will re-init an output buffer
     // under this case, we need copy the re-inited buffer back to given buffer
-    ideep::tensor real_output = make_ideep_tensor<float>({n,m}, idtype, c_strides, c_data);
+    ideep::tensor real_output = make_ideep_tensor<float>({n,m}, ideep::tensor::data_type::f32, c_strides, c_data);
+    //ideep::tensor real_output = make_ideep_tensor<float>({n,m}, idtype, c_strides, c_data);
     c.reorder_to(real_output);
   }
 
@@ -468,6 +469,14 @@ bool use_mkldnn_bf16_matmul(
     const Tensor& mat1,
     const Tensor& mat2,
     const Tensor& result) {
+/*
+#if defined(__powerpc__) || defined(__PPC64__)
+  // On PPC64 (POWER10): Route 3D batched matmuls (e.g. Multi-Head Attention BMM)
+  // to OpenBLAS until native Batch-Parallel BRGEMM is added in oneDNN ppc64_brgemm_matmul.
+  if (mat1.dim() > 2 || mat2.dim() > 2) {
+    return false;
+  }
+#endif */
 #if defined(__aarch64__)
   if (mkldnn_bf16_device_check_arm()) {
     // onednn fastmath mode can leverage bf16 HW even for the fp32 input, e.g.

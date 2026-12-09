@@ -9,6 +9,9 @@
 #if !defined(__s390x__) && !defined(__powerpc__)
 #include <cpuinfo.h>
 #endif
+#if defined(__powerpc64__) || defined(__PPC64__)
+#include <sys/auxv.h>
+#endif
 #include <vector>
 
 #if AT_MKLDNN_ENABLED()
@@ -121,6 +124,42 @@ inline bool mkldnn_bf16_device_check() {
 #if defined(__x86_64__) || (defined(_M_X64) && !defined(_M_ARM64EC))
   // Use ideep to check bf16 on X64 as cpuinfo has no avx_ne_convert check.
   return ideep::has_bf16_type_support();
+#elif defined(__powerpc64__) || defined(__PPC64__)
+  // POWER10+ has native BF16 via the MMA outer-product unit (xvbf16ger2pp).
+  //
+  // WHY NOT ideep::has_bf16_type_support()?
+  //   That function checks dnnl::get_effective_cpu_isa() against x86 ISA
+  //   levels (avx2_vnni_2, avx512_core, ...).  On PPC64, get_effective_cpu_isa()
+  //   returns dnnl_cpu_isa_default (no x86 enum entries exist), so the check
+  //   always returns false — even on POWER10 with full MMA support.
+  //
+  // CORRECT CHECK: _ARCH_PWR10 is defined by GCC/Clang when compiled with
+  //   -mcpu=power10 or -mcpu=power11 (cumulative macros; _ARCH_PWR10 is set
+  //   for any target >= POWER10).  This is the same macro used by oneDNN's
+  //   own ppc64::detect_compile_time_isa() in cpu_isa_traits.cpp.
+  //   __MMA__ is kept as fallback for compilers that set the feature macro
+  //   but not the architecture macro (GCC < 11).
+#if defined(_ARCH_PWR10) || defined(__MMA__)
+  return true;
+#else
+ // ATen translation units are not always built with -mcpu=power10 (the
+  // compile line for these files carries no -mcpu), so the macros above can
+  // be undefined even on a POWER10 host.  oneDNN itself is built with
+  // -mcpu=native and does use MMA, so ask the kernel at run time instead.
+  // AT_HWCAP2 bits (Linux asm/cputable.h): ARCH_3_1 = POWER10 ISA, MMA.
+  static const bool has_power10_mma = [] {
+#ifndef PPC_FEATURE2_ARCH_3_1
+#define PPC_FEATURE2_ARCH_3_1 0x00040000
+#endif
+#ifndef PPC_FEATURE2_MMA
+#define PPC_FEATURE2_MMA 0x00020000
+#endif
+    const unsigned long hwcap2 = getauxval(AT_HWCAP2);
+    return (hwcap2 & PPC_FEATURE2_ARCH_3_1) && (hwcap2 & PPC_FEATURE2_MMA);
+  }();
+  return has_power10_mma;
+
+#endif
 #else
   return mkldnn_bf16_device_check_arm();
 #endif
@@ -148,12 +187,14 @@ inline void mkldnn_check_low_precision(ScalarType input_t, std::string name) {
     TORCH_CHECK(
         mkldnn_bf16_device_check(),
         name,
-        ": bf16 path needs the cpu support avx_ne_convert or avx512bw, avx512vl and avx512dq");
+        ": bf16 path needs avx_ne_convert or avx512bw+avx512vl+avx512dq (x86),"
+        " arm_bf16 (AArch64), or MMA / _ARCH_PWR10 (POWER10+)");
   } else if (input_t == ScalarType::Half) {
     TORCH_CHECK(
         mkldnn_fp16_device_check(),
         name,
-        ": fp16 path needs the cpu support avx_ne_convert or avx512_fp16");
+        ": fp16 path needs avx_ne_convert or avx512_fp16 (x86),"
+        " or arm_neon_fp16 (AArch64)");
   }
 }
 

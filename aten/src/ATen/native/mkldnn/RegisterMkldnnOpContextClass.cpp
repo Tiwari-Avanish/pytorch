@@ -29,6 +29,14 @@ static constexpr bool is_mkldnn_acl_supported() {
   return AT_MKLDNN_ACL_ENABLED();
 }
 
+static constexpr bool is_mkldnn_ppc64_supported() {
+#if defined(__powerpc64__) || defined(__PPC64__)
+  return true;
+#else
+  return false;
+#endif
+}
+
 TORCH_LIBRARY(mkldnn, m) {
   m.class_<ConvOpContext>(TORCH_SELECTIVE_CLASS("ConvOpContext"))
       .def_pickle(
@@ -64,6 +72,7 @@ TORCH_LIBRARY(mkldnn, m) {
   m.def("_is_mkldnn_bf16_supported", &is_mkldnn_bf16_supported);
   m.def("_is_mkldnn_fp16_supported", &is_mkldnn_fp16_supported);
   m.def("_is_mkldnn_acl_supported", &is_mkldnn_acl_supported);
+  m.def("_is_mkldnn_ppc64_supported", &is_mkldnn_ppc64_supported);
   m.def("mkldnn::data_ptr(Tensor mkldnn_tensor) -> int");
   m.def("mkldnn::_get_mkldnn_serialized_md (Tensor mkldnn_tensor) -> Tensor");
   m.def("mkldnn::_nbytes(Tensor mkldnn_tensor) -> int");

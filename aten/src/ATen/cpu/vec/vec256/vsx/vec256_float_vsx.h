@@ -482,6 +482,16 @@ class Vectorized<float> {
   DEFINE_MEMBER_OP(operator|, float, vec_or)
   DEFINE_MEMBER_OP(operator^, float, vec_xor)
   DEFINE_MEMBER_TERNARY_OP(madd, float, vec_madd)
+  float reduce_max() const {
+      vfloat32 max_vec = vec_max(_vec0, _vec1);
+      return vec_extract(max_vec, 0) > vec_extract(max_vec, 1) ?
+      (vec_extract(max_vec, 0) > vec_extract(max_vec, 2) ? (vec_extract(max_vec, 0) > vec_extract(max_vec, 3) ?
+          vec_extract(max_vec, 0) : vec_extract(max_vec, 3)) : (vec_extract(max_vec, 2) > vec_extract(max_vec, 3) ?
+          vec_extract(max_vec, 2) : vec_extract(max_vec, 3))) :
+          (vec_extract(max_vec, 1) > vec_extract(max_vec, 2) ? (vec_extract(max_vec, 1) > vec_extract(max_vec, 3) ?
+              vec_extract(max_vec, 1) : vec_extract(max_vec, 3)) : (vec_extract(max_vec, 2) > vec_extract(max_vec, 3) ?
+              vec_extract(max_vec, 2) : vec_extract(max_vec, 3)));
+  }
 };
 
 template <>

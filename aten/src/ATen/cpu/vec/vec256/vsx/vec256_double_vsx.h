@@ -447,6 +447,10 @@ class Vectorized<double> {
   DEFINE_MEMBER_OP(operator|, double, vec_or)
   DEFINE_MEMBER_OP(operator^, double, vec_xor)
   DEFINE_MEMBER_TERNARY_OP(madd, double, vec_madd)
+  double reduce_max() const {
+      vfloat64 max_vec = vec_max(_vec0, _vec1);
+      return vec_extract(max_vec, 0) > vec_extract(max_vec, 1) ? vec_extract(max_vec, 0) : vec_extract(max_vec, 1);
+  }
 };
 template <>
 Vectorized<double> inline maximum(
